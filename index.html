@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Allie Axolotl's Yellowstone Adventures</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: radial-gradient(ellipse at top, #14304a 0%, #0a1626 70%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #wrap { text-align: center; }
+  canvas {
+    width: min(96vw, calc(92vh * 960 / 560));
+    max-width: 1100px;
+    aspect-ratio: 960 / 560;
+    border-radius: 10px;
+    box-shadow: 0 12px 60px rgba(0,0,0,.6), 0 0 0 4px #2a4a3a;
+    background: #87ceeb;
+    image-rendering: auto;
+    outline: none;
+  }
+  #footer {
+    color: #7fa8c9; font-size: 13px; margin-top: 10px; letter-spacing: .5px;
+  }
+  #footer b { color: #ffd166; }
+
+  /* ---------- touch controls (shown only on touch devices) ---------- */
+  #touch-ui { display: none; }
+  body.touch #footer { display: none; }
+  body.touch canvas {
+    width: min(100vw, calc(100vh * 960 / 560));
+    border-radius: 0;
+    box-shadow: none;
+  }
+  body.touch #touch-ui { display: block; }
+  .tbtn {
+    position: fixed;
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,.5);
+    background: rgba(20, 40, 35, .35);
+    color: rgba(255,255,255,.92);
+    font-size: 25px;
+    font-family: "Trebuchet MS", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    z-index: 10;
+    padding: 0;
+  }
+  .tbtn.on { background: rgba(140, 240, 180, .45); border-color: #8cf0b4; }
+  #btnL { left: calc(14px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+  #btnR { left: calc(88px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+  #btnA {
+    right: calc(14px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom));
+    width: 84px; height: 84px; font-size: 34px;
+    border-color: rgba(255,255,255,.75);
+    background: rgba(30, 60, 50, .45);
+  }
+  #btnB { right: calc(110px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); }
+  #btnStart {
+    right: calc(14px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top));
+    width: auto; height: 40px; border-radius: 20px; font-size: 15px; padding: 0 18px;
+    letter-spacing: 1px;
+  }
+  #btnPause {
+    left: calc(14px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top));
+    width: 44px; height: 40px; border-radius: 20px; font-size: 18px;
+  }
+  #btnAlbum {
+    left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top));
+    width: auto; height: 40px; border-radius: 20px; font-size: 15px; padding: 0 18px;
+    letter-spacing: 1px; display: none;
+  }
+  #btnContinue {
+    left: calc(50% + 110px); top: calc(10px + env(safe-area-inset-top));
+    width: auto; height: 40px; border-radius: 20px; font-size: 15px; padding: 0 18px;
+    letter-spacing: 1px; display: none;
+    border-color: #ffd166; color: #ffe27a;
+  }
+</style>
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="game" width="960" height="560"></canvas>
+    <div id="footer">
+      <b>&larr; &rarr;</b> / <b>A D</b> move &nbsp;&middot;&nbsp; <b>&uarr;</b> / <b>W</b> / <b>SPACE</b> jump &amp; swim &nbsp;&middot;&nbsp;
+      <b>X</b> / <b>F</b> fire &nbsp;&middot;&nbsp; <b>ENTER</b> start &nbsp;&middot;&nbsp; <b>P</b> pause &nbsp;&middot;&nbsp; <b>M</b> mute
+    </div>
+  </div>
+
+  <div id="touch-ui">
+    <button class="tbtn" id="btnL">&#9664;</button>
+    <button class="tbtn" id="btnR">&#9654;</button>
+    <button class="tbtn" id="btnB">&#128167;</button>
+    <button class="tbtn" id="btnA">&#9650;</button>
+    <button class="tbtn" id="btnStart">START</button>
+    <button class="tbtn" id="btnAlbum">📷 ALBUM</button>
+    <button class="tbtn" id="btnContinue">▶ CONTINUE</button>
+    <button class="tbtn" id="btnPause">&#10073;&#10073;</button>
+  </div>
+
+  <script src="game.js"></script>
+  <script>
+  (function () {
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 ||
+                    location.search.indexOf('touch=1') >= 0;
+    if (!isTouch) return;
+    document.body.classList.add('touch');
+
+    // Pointer Events: one reliable input path on iOS WKWebView (no touch/mouse dual-firing)
+    function hold(id, code) {
+      const el = document.getElementById(id);
+      const dn = e => { e.preventDefault(); el.setPointerCapture(e.pointerId); VKEY(code, true); el.classList.add('on'); };
+      const up = e => { e.preventDefault(); VKEY(code, false); el.classList.remove('on'); };
+      el.addEventListener('pointerdown', dn);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+    }
+    function tap(id, codeFn) {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        const code = typeof codeFn === 'function' ? codeFn() : codeFn;
+        VKEY(code, true);
+        setTimeout(() => VKEY(code, false), 60);
+        el.classList.add('on');
+        setTimeout(() => el.classList.remove('on'), 120);
+      });
+    }
+    hold('btnL', 'ArrowLeft');
+    hold('btnR', 'ArrowRight');
+    hold('btnA', 'Space');       // jump & swim
+    hold('btnB', 'KeyX');        // fire power-up
+    tap('btnPause', 'KeyP');
+    // START in menus (advance) — becomes QUIT during play (opens pause, then confirms quit)
+    tap('btnStart', () => (window.GAME && GAME.state === 'play') ? 'KeyP' : 'Enter');
+    tap('btnAlbum', 'KeyG');
+    tap('btnContinue', 'KeyC');
+    const startBtn = document.getElementById('btnStart');
+    const albumBtn = document.getElementById('btnAlbum');
+    const contBtn = document.getElementById('btnContinue');
+    setInterval(() => {
+      const s = window.GAME ? GAME.state : 'title';
+      const label = (s === 'play' || s === 'pause' || s === 'dead') ? 'QUIT' : 'START';
+      if (startBtn.textContent !== label) startBtn.textContent = label;
+      // the ALBUM button only lives on the title screen (and inside the album)
+      const showAlbum = (s === 'title' || s === 'gallery') ? 'flex' : 'none';
+      if (albumBtn.style.display !== showAlbum) albumBtn.style.display = showAlbum;
+      // CONTINUE appears on the title once there's saved progress
+      const showCont = (s === 'title' && GAME && GAME.hasProgress) ? 'flex' : 'none';
+      if (contBtn.style.display !== showCont) contBtn.style.display = showCont;
+    }, 250);
+    // tapping the canvas advances menus / story panels (never quits or interferes mid-game)
+    document.getElementById('game').addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const s = window.GAME ? GAME.state : 'title';
+      // never send Enter mid-game, or on the level-select screen (cards handle their own taps)
+      if (s === 'play' || s === 'pause' || s === 'dead' || s === 'select') return;
+      VKEY('Enter', true);
+      setTimeout(() => VKEY('Enter', false), 60);
+    });
+    // block iOS scroll / bounce / pinch zoom
+    document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('contextmenu', e => e.preventDefault());
+  })();
+  </script>
+</body>
+</html>
